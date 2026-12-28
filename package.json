@@ -1,0 +1,57 @@
+{
+  "name": "dsh-zhuque-detect",
+  "version": "0.2.0",
+  "description": "Adds zhuque_detect and a settings page: Tencent EdgeOne Makers Zhuque AI text detection with detailed reports, a daily usage limit, and API-key management through DSH credentials.",
+  "license": "MIT",
+  "author": "Zhan-Xi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zhan-Xi/dsh-zhuque-detect.git"
+  },
+  "homepage": "https://github.com/Zhan-Xi/dsh-zhuque-detect#readme",
+  "bugs": {
+    "url": "https://github.com/Zhan-Xi/dsh-zhuque-detect/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "zhuque",
+    "aigc-detection",
+    "novel-writing",
+    "tencent-cloud",
+    "edgeone"
+  ],
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

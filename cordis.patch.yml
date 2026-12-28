@@ -1,0 +1,6 @@
+- insert:
+    - id: zhuque-detect
+      name: dsh-zhuque-detect
+      config:
+        apiKeyEnv: MAKERS_MODELS_KEY
+        dailyLimit: 20

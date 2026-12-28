@@ -1,0 +1,28 @@
+# 依赖与打包产物
+node_modules/
+*.tgz
+
+# 日志与临时文件
+npm-debug.log*
+*.log
+*.tmp
+*.local
+
+# 密钥与本地凭据（绝不应提交）
+.env
+.env.*
+.credentials.yaml
+.credentials.yml
+
+# 插件运行状态（实际默认在 ~/.dsh，这里兜底防止误拷进仓库）
+state.json
+storages/
+
+# 本地发布笔记（不纳入公开仓库）
+PUBLISHING.md
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

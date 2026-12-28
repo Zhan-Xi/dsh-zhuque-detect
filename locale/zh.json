@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "朱雀 AI 文本检测",
+    "description": "添加 zhuque_detect 工具和「设置 → 朱雀检测」页面：用腾讯云 EdgeOne Makers 的朱雀文本模型检测文字或工作区章节，输出整体分、三类占比、摘要、逐段明细和额度余量。设置页可填写 API Key（只写入 DSH 凭据）并配置每日使用次数上限；所选文本会发送到 ai-gateway.edgeone.link，结果是模型概率判断，不是鉴定结论。"
+  }
+}
