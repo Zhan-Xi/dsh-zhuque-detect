@@ -619,6 +619,10 @@ function createSettingsHandler(ctx, config, usageStore) {
         sendJson(res, 401, { ok: false, error: '需要已登录的 DSH 会话。' });
         return;
       }
+      if (peer.principal?.kind !== 'owner') {
+        sendJson(res, 403, { ok: false, error: '仅宿主所有者可以访问朱雀检测设置。' });
+        return;
+      }
       let pathname;
       try {
         pathname = new URL(req.url ?? '/', 'http://localhost').pathname;

@@ -12,7 +12,7 @@ node --check client.js
 node --test test/*.test.mjs   # 或 npm test
 ```
 
-- 修改后先跑语法检查与全部测试；提交结果前确认 `test/*.test.mjs` 全绿（当前 16 项）。
+- 修改后先跑语法检查与全部测试；提交结果前确认 `test/*.test.mjs` 全绿（当前 17 项）。
 - 测试必须保持离线：用临时 `DSH_HOME`、假的 `fetch` 与假的 credentials，不得真正调用朱雀接口或消耗 Makers 额度。
 - 没有 lint、类型检查、打包或编译步骤；`index.js` 直接作为 ESM 运行，`client.js` 由 DSH Web 的 `window.__ModuleLoader__` 加载。
 
@@ -76,7 +76,7 @@ node --test test/*.test.mjs   # 或 npm test
 
 ### 3. 设置 API 与凭据
 
-- 处理器只接受路径 `/api/zhuque-detect/settings`（忽略末尾斜杠）；`peer` 为空返回 401，其他方法返回 405，`Cache-Control: no-store`。
+- 处理器只接受路径 `/api/zhuque-detect/settings`（忽略末尾斜杠）；仅 `peer.principal.kind === 'owner'` 可访问：`peer` 为空返回 401，非 owner 返回 403（不读写凭据与状态文件），其他方法返回 405，`Cache-Control: no-store`。
 - `GET` 返回 `{ ok, dailyLimit, usage, apiKey: { ref, configured, writable, source?, masked? } }`，绝不返回完整 Key。
 - `POST` 请求体上限 32KB，只接受 `dailyLimit`（0–1000 的整数）和/或非空 `apiKey`；全部通过校验后才写入，否则什么都不写并返回 400。`apiKey` 留空/纯空白视为保留原 Key；若两项都没有可保存内容返回 400。
 - Key 规则（服务端与客户端各校验一次）：去掉首尾空白后非空、只含可见 ASCII（`\x21-\x7E`）、不能像 `NAME=` 赋值或带首尾引号。保存走 `credentials.set(ref, value)`；没有凭据服务时抛 503。

@@ -4,6 +4,7 @@
   "description": "Adds zhuque_detect and a settings page: Tencent EdgeOne Makers Zhuque AI text detection with detailed reports, a daily usage limit, and API-key management through DSH credentials.",
   "license": "MIT",
   "author": "Zhan-Xi",
+  "icon": "./icon.svg",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Zhan-Xi/dsh-zhuque-detect.git"

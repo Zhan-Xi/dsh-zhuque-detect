@@ -158,7 +158,11 @@ function createResponse() {
   };
 }
 
-async function callSettings(route, { method = 'GET', body, peer = { id: 'owner' } } = {}) {
+async function callSettings(route, {
+  method = 'GET',
+  body,
+  peer = { id: 'owner', principal: { kind: 'owner' } },
+} = {}) {
   const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body), 'utf8')]);
   req.method = method;
   req.url = '/api/zhuque-detect/settings';
@@ -500,6 +504,34 @@ test('settings GET reports masked key state and today usage without exposing a k
 
     const unauthorized = await callSettings(route, { peer: null });
     assert.equal(unauthorized.status, 401);
+  });
+});
+
+test('settings route rejects non-owner peers without exposing or changing anything', async () => {
+  await withHome(async home => {
+    const credentials = fakeCredentials({ value: 'owner-secret-key' });
+    const { route } = createHarness({ credentials });
+    for (const peer of [
+      { id: 'other', principal: { kind: 'guest' } },
+      { id: 'missing-principal' },
+    ]) {
+      const get = await callSettings(route, { peer });
+      assert.equal(get.status, 403);
+      assert.equal(get.body.ok, false);
+      assert.match(get.body.error, /所有者/);
+      assert.ok(!JSON.stringify(get.body).includes('owner-secret-key'));
+
+      const post = await callSettings(route, {
+        method: 'POST',
+        body: { dailyLimit: 1, apiKey: 'attacker-key' },
+        peer,
+      });
+      assert.equal(post.status, 403);
+      assert.equal(post.body.ok, false);
+      assert.match(post.body.error, /所有者/);
+    }
+    assert.equal(credentials.calls.length, 0);
+    await assert.rejects(() => fs.access(statePath(home)));
   });
 });
 
