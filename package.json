@@ -39,7 +39,8 @@
     "README.md",
     "LICENSE",
     "locale/*.json",
-    "icon.svg"
+    "icon.svg",
+    "assets/screenshots"
   ],
   "dsh": {
     "bundle": {

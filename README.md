@@ -1,77 +1,224 @@
-# dsh-zhuque-detect
+<p align="center">
+  <img src="icon.svg" alt="dsh-zhuque-detect" width="72" height="72">
+</p>
 
-给 DSH 增加一个 `zhuque_detect` 工具和一个 **设置 → 朱雀检测** 页面，通过腾讯云 EdgeOne Makers 的朱雀文本模型（`@makers/zhuque-text`）检测一段文字或工作区内的文本文件。
+<h1 align="center">dsh-zhuque-detect</h1>
 
-## 安装
+<p align="center">
+  <strong>在 DeepSeek Harness 里直接调用腾讯云 EdgeOne Makers 的朱雀文本模型</strong><br>
+  逐段报告 · 对话内调用 · 每日额度可控 · API Key 只存 DSH 凭据
+</p>
 
-在 DSH 的 **插件 → 添加插件** 中输入：
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/DSH-%5E0.4.0--rc.1-4D6BFE.svg" alt="DSH ^0.4.0-rc.1">
+  <!-- npm 发布后可加：<a href="https://www.npmjs.com/package/dsh-zhuque-detect"><img src="https://img.shields.io/npm/v/dsh-zhuque-detect.svg" alt="npm"></a> -->
+  <!-- 接入 CI 后可加：<a href="https://github.com/Zhan-Xi/dsh-zhuque-detect/actions"><img src="https://github.com/Zhan-Xi/dsh-zhuque-detect/actions/workflows/ci.yml/badge.svg" alt="CI"></a> -->
+</p>
 
-```text
-dsh-zhuque-detect
+> **第三方插件声明**：本插件是第三方封装，非腾讯云或 DeepSeek 官方插件。每次检测都会把所选文本发送到腾讯云网关 `ai-gateway.edgeone.link`，并消耗你自己的 EdgeOne Makers 额度；检测结果是模型给出的概率判断，不是鉴定结论或法律证据。
+
+## 主要功能
+
+`dsh-zhuque-detect` 是 DeepSeek Harness（DSH）插件，把腾讯云 EdgeOne Makers 的朱雀文本模型（`@makers/zhuque-text`）带进对话和工作区：
+
+- **作用**：在对话里检测一段文字、一个工作区文件的全部内容，或其中指定的一行；
+- **设置页（设置 → 朱雀检测）**：管理自己的 Makers API Key、每日使用次数上限，并随时查看今日已用与剩余次数。
+
+## 界面预览
+
+![设置 → 朱雀检测](assets/screenshots/settings.png)
+
+_设置 → 朱雀检测：今日使用情况、API Key 状态与每日使用次数上限。_
+
+## 快速开始
+
+### 环境要求
+
+- DSH `^0.4.0-rc.1`（已在 `0.4.0-rc.1` 上验证）
+- 带 Web 设置页的 DSH 环境（插件声明 `dsh.client.platform: web`）
+- 自己的 EdgeOne Makers API Key（不是腾讯云 SecretId / SecretKey）
+- 能访问 `ai-gateway.edgeone.link`
+
+### 安装
+
+在 DSH 的 **插件 → 添加插件** 中输入包名 `dsh-zhuque-detect`；也可以从 GitHub 仓库安装。
+
+命令行示例（`web` 为 profile 名，按你的环境替换）：
+
+```sh
+# 从 npm 安装（npm 暂不可用时，可先使用下面的 GitHub 方式）
+dsh plugin --profile web add dsh-zhuque-detect
+
+# 直接从 GitHub 安装
+dsh plugin --profile web add github:Zhan-Xi/dsh-zhuque-detect
 ```
 
-安装后在插件页启用（如出现启用按钮），再打开 **设置 → 朱雀检测** 配置自己的 EdgeOne Makers API Key。需要 DSH `^0.4.0-rc.1`（已在 0.4.0-rc.1 上验证）。
+> Desktop 应用请在应用内插件页安装，不要只看命令行装到 `web` profile 的结果。
 
-> 本插件是第三方封装，非腾讯云或 DeepSeek 官方插件。API Key 需自行到 EdgeOne 控制台创建；每次检测都会把所选文本发送到腾讯云网关并消耗你自己的 Makers 额度，检测结果是概率判断，不是鉴定结论，也不是法律证据。
+安装后在插件页启用（如出现启用按钮），刷新或重开设置页即可看到 **设置 → 朱雀检测**。
 
-## 怎么用
+### 配置 API Key
 
-1. 在 DSH 左下角打开 **设置**，在左侧选择 **朱雀检测**。
-2. 在 **API Key** 里粘贴 Makers API Key，按需修改 **每日使用次数上限**，点 **保存设置**。
-3. 在对话里说「用朱雀检测 `某文件路径`」或「把这段文字用朱雀检测一下」。
-4. 只想检测文件里的某一行时，说「用朱雀检测 `某文件路径` 第 7 行」即可；工具会只抽取第 7 行送给朱雀，不会发送整篇。
+1. 打开 EdgeOne 控制台 → Makers → Models → API Key，创建 Makers API Key：[创建入口](https://console.cloud.tencent.com/edgeone/makers?tab=models&subTab=apikey)。
+2. 打开 DSH 左下角 **设置 → 朱雀检测**，在 **API Key** 中粘贴并保存。Key 只写入 DSH 凭据，页面只显示掩码与来源。
+3. 按需调整 **每日使用次数上限**，保存后立即生效，无需重启 DSH。
 
-设置页保存后立即生效，无需重启 DSH。Key 输入框留空表示保留现有 Key；粘贴新值表示替换。
+Key 输入框留空表示保留现有 Key；粘贴新值表示替换。
 
-## 设置页里有什么
+### 装完后第一句试试
 
-- **今日使用情况**：当天已用次数、上限、剩余次数和进度条，按北京时间自然日重置。
-- **API Key**：只显示是否已配置、掩码预览和来源（DSH 凭据文件 / 环境变量 / `.env`）；完整 Key 不写入配置文件，也不会回显到页面或对话里。Key 保存在 DSH 凭据服务中的 `MAKERS_MODELS_KEY`。
-- **每日使用次数上限**：`0` 表示不限制，范围 `0–1000`，默认 `20`。只统计成功完成的检测：参数错误、缺少 Key、Key 无效、接口失败、超时或取消都会自动返还预占次数。
-- 额度由 Host 侧在调用朱雀前强制校验，不只是界面提示；超限时 `zhuque_detect` 会拒绝，并提示当天已用/上限与设置入口。
+> 用朱雀检测 `chapters/chapter-01.md`
 
-这里用的是 Makers API Key，不是腾讯云 SecretId / SecretKey。可在 [EdgeOne 控制台 → Makers → Models → API Key](https://console.cloud.tencent.com/edgeone/makers?tab=models&subTab=apikey) 创建。
+> 帮我把这段话用朱雀检测一下：“……”
+
+> 用朱雀检测 `drafts/章节.txt` 第 7 行
+
+`path` 必须是当前工作区内的相对路径；`line` 只能与 `path` 一起使用，并从 1 开始计数。
+
+## 使用示例
+
+| 场景          | 你可以这样说                                  | 实际发送给朱雀的内容                       |
+| ------------- | --------------------------------------------- | ------------------------------------------ |
+| 检测一段文字  | 用朱雀检测一下这段文字：“……”                  | 这段文字                                   |
+| 检测整个文件  | 用朱雀检测 `chapters/chapter-01.md`           | 文件全文（去掉 BOM）                       |
+| 只检测第 7 行 | 用朱雀检测 `drafts/章节.txt` 第 7 行          | 仅第 7 个物理行                            |
+| 合并段落      | 用朱雀检测 `chapters/chapter-01.md`，合并段落 | 全文，`is_merge: true`（逐段明细可能很少） |
+
+`zhuque_detect` 参数：
+
+| 参数       | 说明                                                                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`     | 待检测文字，与 `path` 二选一。                                                                                                                                 |
+| `path`     | 当前工作区内的相对路径，与 `text` 二选一；只读。拒绝绝对路径、盘符路径、UNC、`..` 越界和含 NUL 的路径。                                                        |
+| `line`     | 可选，仅与 `path` 一起使用：从 1 开始的物理行号。只读取该行并单独发送；兼容 `CRLF` / `CR` / `LF`，文件末尾换行不算额外一行。空行、越界、非正整数行号都会报错。 |
+| `is_merge` | 是否合并段落，默认 `false`；设为 `true` 更接近官方默认的合并结果，逐段明细可能很少。                                                                           |
 
 ## 检测结果
 
-工具默认 `is_merge=false`，尽可能取回逐段结果；返回内容包括：
+工具默认 `is_merge=false`，尽量取回逐段结果。下面是**模拟数据**生成的报告示例（实际输出以接口返回与你的 DSH 环境为准）：
 
-- `softmax_confidence`、`ratio_confidence` 与经验参考分档（非官方阈值）；
-- 自动摘要、人工 / AI 生成 / 疑似 AI 三类整体占比；
-- 按返回段落统计的三类段数；
-- 最需关注的段落（按段内置信度从高到低，最多 5 段）；
-- 逐段明细：标签、段内置信度 `conf`、文本摘要（最多 120 字）、段落字数、原文位置；
-- 本次扣减的 Makers 免费额度 token、朱雀模型自身 token；
-- 今日已用 / 上限 / 剩余次数和统计日期。
+```text
+朱雀文本检测报告
+来源：file:chapters/chapter-01.md ｜ 字符数：1842 ｜ 分段数：12 ｜ 检测时间：2026/12/29 10:30:00（北京时间）
 
-为控制上下文体积，结构化结果最多保留 200 段，文本报告最多展开 60 段；更长文本会明确提示，不会悄悄当成全部段落。检测结果只在本次工具返回中出现，不写入书稿或小说工程账本。
+【整体】
+- softmax_confidence：0.8137（81.37%，0–1，越高越可能被模型判为风险内容）
+- ratio_confidence：0.2475（24.75%，整体疑似风险内容占比）
+- 参考分档：较高（经验阈值，非官方）
+- 三类占比：人工 71.20% / AI 生成 19.30% / 疑似 AI 9.50%
+- 摘要：参考分档：较高（经验阈值，非官方）；共 12 段：疑似 AI 2 段、AI 生成 1 段、人工 9 段；整体三类占比：疑似 AI 9.50%、AI 生成 19.30%、人工 71.20%。
 
-`zhuque_detect` 的参数：
+【最需关注的段落（按段内置信度从高到低）】
+- #4 疑似 AI · conf 0.8732 · …
+- #9 疑似 AI · conf 0.6410 · …
+- #2 AI 生成 · conf 0.5903 · …
 
-| 参数 | 说明 |
-| --- | --- |
-| `text` | 待检测文字，与 `path` 二选一。 |
-| `path` | 当前工作区内的相对路径（如 `书/某书/正文/第1章.md`），与 `text` 二选一；只读。绝对路径、`..` 越界路径会被拒绝。 |
-| `line` | 可选，仅与 `path` 一起使用：要检测的物理行号（从 1 开始计数），只读取该行并单独发送给朱雀。省略则检测整个文件；空行、越界行号、与 `text` 同用都会报错。行尾换行符不计入额外行。 |
-| `is_merge` | 是否合并段落，默认 `false`；设为 `true` 更接近官方默认的合并结果，分段明细可能很少。 |
+【逐段明细】（显示 12 / 共 12 段，此处仅节选 3 段）
+- #1 人工（Human） · conf 0.9120 · 156 字 · 原文位置 0–156
+- #2 AI 生成 · conf 0.5903 · 92 字 · 原文位置 157–248
+- #4 疑似 AI · conf 0.8732 · 118 字 · 原文位置 331–448
 
-## 可选配置（`cordis.patch.yml`）
+【本次用量与额度】
+- 每日额度：今日已用 1 / 20 次，剩余 19 次（2026-12-29，北京时间）
+- 本次扣减 Makers 免费额度 token：128
+- 朱雀模型自身统计 token：96
 
-| 字段 | 默认值 | 说明 |
-| --- | --- | --- |
-| `apiKeyEnv` | `MAKERS_MODELS_KEY` | 凭据引用名。设置页读写这个引用；通常不需要改。 |
-| `dailyLimit` | `20` | 首次创建状态文件时的默认每日上限；之后以设置页保存的值为准。`0` 表示不限制。 |
-| `endpoint` | 官方网关地址 | 需要走自有代理时覆盖；必须为 HTTPS（本机回环地址可用 HTTP）。 |
-| `timeoutMs` | `60000` | 单次调用超时，范围 1000–300000。 |
-| `maxChars` | `60000` | 单次最多发送的字符数，上限 500000；超过会拒绝而不是悄悄截断。 |
+说明：以上是模型给出的概率判断，不是鉴定结论或法律证据；短文本、专业文本和人工润色过的文本都可能误判。
+```
 
-设置页和每日计数保存在 `$DSH_HOME/storages/zhuque-detect/state.json`（默认 `~/.dsh/storages/zhuque-detect/state.json`），其中不包含 Key。删除该文件会复位上限和今日计数，并回到配置里的默认上限。
+返回字段：
 
-## 站点与隐私
+- `softmax_confidence`、`ratio_confidence`：整体风险分与整体疑似风险内容占比；
+- `labels_ratio`：人工 / AI 生成 / 疑似 AI 三类整体占比；
+- `segment_counts`、`segments_total`：全部原始段的三类段数统计；
+- `segments`：逐段明细（`order`、`label`、`labelName`、`conf`、最多 120 字的 `text` 摘要、按完整段落码点计数的 `chars`，以及可用时的 `position`）；
+- `top_segments`：从全部段落中按 `conf` 降序取前 5 段；
+- `makers_total_tokens`、`model_total_tokens`：接口返回时的本次 token 用量；
+- `daily`：今日日期、已用、上限、剩余、是否不限次；
+- `risk_band`：按 `softmax_confidence` 给出的经验参考分档（非官方阈值）：
 
-- 所选文本会发送到腾讯云网关 `ai-gateway.edgeone.link`，计入 Makers 每月免费额度；敏感正文请自行判断是否适合外发。
-- 当前接口只支持文本检测；图片检测请使用朱雀官网。
-- 检测是概率判断，不是鉴定结果或法律证据；`AI 生成 0%` 也不等于「不会被判为 AI」，请结合 `ratio_confidence`、三类占比和逐段明细一起看。
+| 参考分档 | `softmax_confidence`  |
+| -------- | --------------------- |
+| 高       | `>= 0.85`             |
+| 较高     | `>= 0.50` 且 `< 0.85` |
+| 中等     | `>= 0.20` 且 `< 0.50` |
+| 低       | `< 0.20`              |
+
+> 为控制上下文体积，结构化结果最多保留 200 段，文本报告最多展开 60 段；超过时会明确提示，不会悄悄当成全部段落。检测结果只在本次工具返回中出现，不写入书稿或小说工程账本。
+
+## 设置页
+
+- **今日使用情况**：当天已用次数、上限、剩余次数和进度条，按北京时间自然日重置；不限次时隐藏进度条。
+- **API Key**：显示是否已配置、掩码预览和来源（DSH 凭据文件 / 环境变量 / `.env` 文件）；完整 Key 不写入配置文件，也不会回显到页面或对话里。
+- **每日使用次数上限**：`0` 表示不限制，范围 `0–1000`，默认 `20`；保存后立即生效。
+- 页面只在打开时读取状态；页面打开后发生的检测，关闭并重开设置页即可看到最新计数。
+
+## 每日额度与计数
+
+- 默认上限 `20` 次/天；`0` 表示不限制；范围 `0–1000`。
+- 按北京时间（`Asia/Shanghai`）自然日重置。
+- 只有成功完成的检测才计数：参数错误、缺少 Key、超长文本在预占额度前就会被拒绝；网络失败、超时、取消、HTTP 非 2xx、非 JSON 或响应缺少有效字段会自动返还预占次数。
+- 额度由 Host 侧在调用朱雀前强制校验，不只是界面提示；超限时 `zhuque_detect` 会拒绝，并提示当天已用 / 上限与设置入口。
+- 额度状态保存在 `$DSH_HOME/storages/zhuque-detect/state.json`（未设置 `DSH_HOME` 时为 `~/.dsh/storages/zhuque-detect/state.json`），其中不包含 Key。删除该文件会重置今日计数并回到配置里的默认上限。
+
+## 配置参考（`cordis.patch.yml`）
+
+| 字段         | 默认值                                                              | 说明                                                                                                       |
+| ------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `apiKeyEnv`  | `MAKERS_MODELS_KEY`                                                 | 凭据引用名。设置页读写这个引用；通常不需要改。非法值回退到默认值。                                         |
+| `dailyLimit` | `20`                                                                | 首次创建状态文件（或状态文件中的上限无效）时使用的默认每日上限；之后以设置页保存的值为准。`0` 表示不限制。 |
+| `endpoint`   | `https://ai-gateway.edgeone.link/v1/providers/zhuque-text/classify` | 需要走自有代理时覆盖；必须为 HTTPS（本机回环地址可用 HTTP）。                                              |
+| `timeoutMs`  | `60000`                                                             | 单次调用超时，范围 `1000–300000`。                                                                         |
+| `maxChars`   | `60000`                                                             | 单次最多发送的字符数，上限 `500000`；超过会拒绝而不是悄悄截断。                                            |
+
+## 安全、隐私与边界
+
+- **文本外发**：所选文本会发送到腾讯云网关 `ai-gateway.edgeone.link`，并消耗你自己的 Makers 额度；敏感正文请自行判断是否适合外发。
+- **Key 只存 DSH 凭据**：保存 Key 需要 DSH 提供凭据服务（没有凭据服务时保存返回 503）。完整 Key 不写入配置文件、状态文件，也不会出现在设置接口响应、错误消息或对话里；接口报错文本会用 Key 做脱敏。
+- **只支持文本检测**：图片检测请使用朱雀官网。
+- **概率判断不是鉴定结论**：`AI 生成 0%` 也不等于“不会被判为 AI”；请结合 `ratio_confidence`、三类占比与逐段明细一起看。短文本、专业文本和人工润色过的文本都可能误判。
+- **只返回结果，不改稿**：检测只读取工作区文件，不修改任何文件，也不写小说工程账本。
+- **停用 / 卸载不会自动清理**：插件不会自动删除 DSH 凭据中的 `MAKERS_MODELS_KEY`，也不会删除 `state.json`；如需清理请手动处理。
+
+## 常见问题
+
+**Q：提示未找到朱雀 API Key（凭据名 `MAKERS_MODELS_KEY`）？**
+到 DSH **设置 → 朱雀检测** 粘贴并保存 Key；或按你的 DSH 环境在凭据 / 环境变量中提供该引用。不要把 Key 直接发到对话里。
+
+**Q：接口返回 HTTP 401 / 403？**
+通常是 Key 无效、已过期、账号不能使用 Makers 内置模型，或填成了腾讯云 SecretId / SecretKey。请重新创建 Makers API Key 并在设置页保存；报错里的 Key 已被脱敏。
+
+**Q：设置页返回 401 或 403？**
+401 表示需要已登录的 DSH 会话；403 表示只有宿主所有者可以访问朱雀检测设置。请使用宿主所有者会话打开设置页。
+
+**Q：提示“今日朱雀检测次数已用完”？**
+到设置页调高每日上限、设为 `0`，或等北京时间次日重置。超限请求不会调用朱雀接口。
+
+**Q：检测失败了会扣次数吗？**
+不会。只有成功完成的检测才留在计数里；失败调用会自动返还预占次数。
+
+**Q：设置页显示的次数没有变化？**
+设置页在打开时读取状态；页面打开后发生的检测，关闭并重开设置页即可看到最新计数。
+
+**Q：为什么只看到很少的段落，或者没有逐段明细？**
+`is_merge=true` 时接口通常只返回合并结果；改为 `is_merge=false`（默认）可获取更完整的逐段明细。上游未返回分段时，报告也会明确说明。
+
+**Q：文本太大 / 超过上限？**
+默认单次最多 60000 字符，超过会直接拒绝而不会截断；请拆分后分批检测，或在插件配置里调大 `maxChars`（最大 500000）。
+
+**Q：指定行号报错？**
+`line` 只能与 `path` 一起使用，必须是从 1 开始的整数；空行、越界行号，以及与 `text` 同用，都会报错。`line` 按物理行计数，兼容 `CRLF` / `CR` / `LF` 换行。
+
+**Q：`AI 生成 0%` 是代表不会被判为 AI 吗？**
+不是。检测结果是概率判断，`softmax_confidence`、`ratio_confidence`、三类占比和逐段明细需要一起看；本工具不承诺任何“通过率”。
+
+## 兼容性
+
+- 需要 DSH `^0.4.0-rc.1`，已在 `0.4.0-rc.1` 上验证；更早版本未声明支持。
+- 附带 Web 设置页（`dsh.client.platform: web`），适用于带 Web GUI 的 DSH 环境。
+- 纯 JavaScript、ESM，零第三方运行依赖，无构建步骤。
+- 仅支持文本检测；不提供图片检测。
 
 ## 开发与验证
 
@@ -81,8 +228,33 @@ node --check client.js
 node --test test/*.test.mjs
 ```
 
-测试使用模拟接口响应和临时 `DSH_HOME`，不会发送正文，也不会改动真实的每日计数。
+测试使用模拟接口响应、临时 `DSH_HOME` 和假的 credentials，不会发送正文、不会改动真实的每日计数，也不会消耗 Makers 额度；当前共 17 项测试。
 
-## 许可证
+| 文件                  | 作用                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `index.js`            | Host 端插件入口：配置解析、`zhuque_detect` 工具、朱雀 API 调用、每日额度存储、设置 API、报告归一化与渲染。 |
+| `client.js`           | Web 设置页（设置 → 朱雀检测）：注册 locale 与设置分区，处理设置读写与校验。                                |
+| `cordis.patch.yml`    | DSH bundle patch：插入插件 `zhuque-detect`，配置默认 `apiKeyEnv` 与 `dailyLimit`。                         |
+| `locale/*.json`       | 插件管理页的中英文标题与描述。                                                                             |
+| `test/index.test.mjs` | 单元测试（Node 内置 test runner）。                                                                        |
+| `icon.svg`、`LICENSE` | 图标与 MIT 许可证。                                                                                        |
 
-[MIT](LICENSE)
+核心调用链：
+
+```text
+读取来源 → 检查 maxChars → 读取 API Key → 预占每日次数
+  → 调用朱雀 → 成功：归一化结果并渲染
+            → 失败：返还预占次数并抛出错误
+```
+
+`zhuque_detect` 的 `execute` 顺序保证了输入错误、缺 Key 和超长文本发生在预占额度之前；`callZhuque` 抛出的任何错误都会触发 `release` 返还次数。
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request。修改后请先运行上面的语法检查与测试；请勿在仓库或测试里写入真实 API Key、`.env`、`.credentials.yaml` 或 `state.json`，也不要在测试中调用真实朱雀接口。
+
+## 许可证与声明
+
+本项目基于 [MIT License](LICENSE) 开源。
+
+本插件是第三方封装，与腾讯云、EdgeOne Makers、朱雀及 DeepSeek 官方均无隶属或背书关系；“腾讯云”“EdgeOne”“Makers”“朱雀”“DeepSeek Harness”等名称和商标归各自权利人所有。检测结果仅作为辅助参考，不构成鉴定结论、法律证据或任何平台检测结果的保证。
