@@ -18,6 +18,8 @@
 
 > **第三方插件声明**：本插件是第三方封装，非腾讯云或 DeepSeek 官方插件。每次检测都会把所选文本发送到腾讯云网关 `ai-gateway.edgeone.link`，并消耗你自己的 EdgeOne Makers 额度；检测结果是模型给出的概率判断，不是鉴定结论或法律证据。
 
+> **当前版本支持的 DSH**：本版为 `dsh-zhuque-detect` `0.2.x`（当前 `0.2.0`），支持 DSH `^0.4.0-rc.1`（DSH 0.4.x 线），已在 `0.4.0-rc.2` 上验证；不声明支持 DSH 0.5 及以上。完整版本对应与兼容性说明见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+
 ## 主要功能
 
 `dsh-zhuque-detect` 是 DeepSeek Harness（DSH）插件，把腾讯云 EdgeOne Makers 的朱雀文本模型（`@makers/zhuque-text`）带进对话和工作区：
@@ -35,20 +37,20 @@ _设置 → 朱雀检测：今日使用情况、API Key 状态与每日使用次
 
 ### 环境要求
 
-- DSH `^0.4.0-rc.1`（已在 `0.4.0-rc.1` 上验证）
+- DSH `^0.4.0-rc.1`（DSH 0.4.x 线，已在 `0.4.0-rc.2` 上验证）
 - 带 Web 设置页的 DSH 环境（插件声明 `dsh.client.platform: web`）
 - 自己的 EdgeOne Makers API Key（不是腾讯云 SecretId / SecretKey）
 - 能访问 `ai-gateway.edgeone.link`
 
 ### 安装
 
-在 DSH 的 **插件 → 添加插件** 中输入包名 `dsh-zhuque-detect`；也可以从 GitHub 仓库安装。
+在 DSH 的 **插件 → 添加插件** 中输入 `dsh-zhuque-detect@0.2.0`；也可以从 GitHub 仓库安装。当前 `0.2.x` 版本线只声明支持 DSH 0.4.x；其他 DSH 版本线请按 [兼容性表](COMPATIBILITY.md) 安装对应插件版本。
 
 命令行示例（`web` 为 profile 名，按你的环境替换）：
 
 ```sh
 # 从 npm 安装（npm 暂不可用时，可先使用下面的 GitHub 方式）
-dsh plugin --profile web add dsh-zhuque-detect
+dsh plugin --profile web add dsh-zhuque-detect@0.2.0
 
 # 直接从 GitHub 安装
 dsh plugin --profile web add github:Zhan-Xi/dsh-zhuque-detect
@@ -215,7 +217,14 @@ Key 输入框留空表示保留现有 Key；粘贴新值表示替换。
 
 ## 兼容性
 
-- 需要 DSH `^0.4.0-rc.1`，已在 `0.4.0-rc.1` 上验证；更早版本未声明支持。
+**本版（插件 `0.2.x`，当前 `0.2.0`）支持的 DSH：`^0.4.0-rc.1`（DSH 0.4.x 线），已在 `0.4.0-rc.2` 上验证。**
+
+| 插件版本线 | 当前版本 | 支持的 DSH    | `engines.dsh`    | 已验证 DSH     | 安装示例                                                        |
+| ---------- | -------- | ------------ | ---------------- | -------------- | --------------------------------------------------------------- |
+| `0.2.x`    | `0.2.0`  | DSH 0.4.x    | `^0.4.0-rc.1`    | `0.4.0-rc.2`   | `dsh plugin --profile <profile> add dsh-zhuque-detect@0.2.0`     |
+
+- 本版不声明支持 DSH 0.5 及以上；DSH 0.4.x 之外的版本需要安装对应的插件版本线。每个版本的 README 顶部都会写明该版本支持的 DSH 范围，完整版本对应见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+- DSH 安装或更新时会检查 `engines.dsh`；不匹配时会拒绝，不会自动回退到旧版本。
 - 附带 Web 设置页（`dsh.client.platform: web`），适用于带 Web GUI 的 DSH 环境。
 - 纯 JavaScript、ESM，零第三方运行依赖，无构建步骤。
 - 仅支持文本检测；不提供图片检测。
@@ -236,6 +245,7 @@ node --test test/*.test.mjs
 | `client.js`           | Web 设置页（设置 → 朱雀检测）：注册 locale 与设置分区，处理设置读写与校验。                                |
 | `cordis.patch.yml`    | DSH bundle patch：插入插件 `zhuque-detect`，配置默认 `apiKeyEnv` 与 `dailyLimit`。                         |
 | `locale/*.json`       | 插件管理页的中英文标题与描述。                                                                             |
+| `COMPATIBILITY.md`    | 面向用户的 DSH 版本对应、支持范围与安装说明。                                                              |
 | `test/index.test.mjs` | 单元测试（Node 内置 test runner）。                                                                        |
 | `icon.svg`、`LICENSE` | 图标与 MIT 许可证。                                                                                        |
 

@@ -26,6 +26,7 @@ node --test test/*.test.mjs   # 或 npm test
 | `locale/zh.json`、`locale/en.json` | 插件管理页的元数据标题与描述（不是设置页文案；设置页文案在 `client.js` 内联字典里）。 |
 | `test/index.test.mjs` | 全部单元测试（Node 内置 test runner）。测试通过 `node:vm` 加载 `client.js`，不经过浏览器。 |
 | `README.md` | 面向用户的使用说明、参数、配置、隐私说明。 |
+| `COMPATIBILITY.md` | 面向用户的 DSH 版本对应、支持范围与安装说明；每个版本线的 README「兼容性」节需与本文件当前版本行一致。 |
 | `LICENSE` | MIT 许可证（Copyright 2026 Zhan-Xi）。 |
 | `package.json` | npm 与 DSH 清单：`type: module`，导出 `.`、`./client`、`./package.json`、`./locale/*.json`、`./icon`；`files` 是白名单。 |
 | `icon.svg` | 插件图标。 |
@@ -92,6 +93,15 @@ node --test test/*.test.mjs   # 或 npm test
 - 样式类以 `zq-` 为前缀，颜色/背景使用 DSH 主题变量 `--dsw-alias-*`，不要硬编码主题色。移动端在 `480px` 以下放大触控目标。
 - 测试用 `node:vm` + 假 React 执行 `client.js`，因此文件顶层不能依赖只在浏览器存在、而测试上下文没有的全局对象。
 
+## DSH 升级兼容检查点
+
+升级 DSH 或适配新的 DSH 版本线时，逐项核对下面这些公共接口；完整支持说明由 `COMPATIBILITY.md` 面向用户维护，发布规则见本地 `PUBLISHING.md` 10.5。
+
+- Host：`ctx.tools.register`（含严格 `output.schema` 与 `render`）、`ctx.fs.resolve` / `stat` / `readText`、`ctx.workingDirectory.ensure`、`ctx.credentials.resolve` / `describe` / `set`、`ctx.webServer.register({ kind: 'prefix' })`、`peer.principal.kind === 'owner'`、可选的 `ctx.logger.warn`。
+- Client：`dsh.client.platform: web`、`settings.section` / `settings.section.icon` 两个插槽、`ctx.slots.inject` / `register`、`ctx.locale.register(NS, { zh, en })` / `bind`、主题变量 `--dsw-alias-*`。
+- 版本准入：`engines.dsh` 存在时 DSH 只检查它；DSH 按 `includePrerelease` 规则匹配范围。新 DSH 版本线先实测，再决定发布新插件版本线（如 `0.3.x`）或扩展联合范围。
+- 每次调整 `engines.dsh` 或适配新 DSH 后，更新 `README.md`、`COMPATIBILITY.md`，并重新跑语法检查与全部测试。
+
 ## 通用约定与坑
 
 - 代码风格：2 空格缩进、单引号、分号；Host 端用 ESM `import/export`，客户端文件用 `window.__ModuleLoader__.load` 包装。不要引入构建工具或第三方依赖（如确需，先更新 `package.json` 的 `files`/`exports` 并验证测试）。
@@ -102,3 +112,4 @@ node --test test/*.test.mjs   # 或 npm test
 - 不要在仓库里写入真实 API Key、`.env`、`.credentials.yaml` 或 `state.json`；`files` 白名单、`.gitignore` 与 README 都要求排除这些文件。
 - `PUBLISHING.md` 仅是本地发布笔记，已被 `.gitignore` 忽略，不要提交进仓库。
 - 修改工具参数、输出字段、配置项或设置页行为后，同步更新 `README.md`（及必要的 `locale/*.json` 描述），否则文档会与实现不一致。
+- 修改 `engines.dsh`、适配新 DSH 版本线或调整版本号时，同步更新 `package.json`、`README.md` 顶部与「兼容性」节、`COMPATIBILITY.md` 的当前版本行和支持范围；每条 DSH 版本线的 README 只声明该版本实际支持的 DSH 范围。
