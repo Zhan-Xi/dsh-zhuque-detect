@@ -29,7 +29,7 @@
 
 ## 界面预览
 
-![设置 → 朱雀检测](assets/screenshots/settings.png)
+![设置 → 朱雀检测](assets/screenshots/settings.png?v=0.3.0)
 
 _设置 → 朱雀检测：本周期累计 token 用量、每月重置日、手动校准与 API Key 设置。_
 
