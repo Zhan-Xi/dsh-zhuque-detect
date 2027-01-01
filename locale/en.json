@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Zhuque AI text detection",
-    "description": "Adds the zhuque_detect tool and a Settings → Zhuque detection page. It checks text or workspace files with Tencent EdgeOne Makers' Zhuque text model and returns overall scores, class ratios, a summary, per-segment details, and quota usage. The page stores the API key only in DSH credentials and sets a daily check limit. Selected text is sent to ai-gateway.edgeone.link; results are model estimates, not proof."
+    "description": "Adds the zhuque_detect tool and a Settings → Zhuque detection page. It checks text or workspace files with Tencent EdgeOne Makers' Zhuque text model and returns overall scores, class ratios, a summary, per-segment details, and token usage for the current cycle. The page stores the API key only in DSH credentials, sets a monthly token reset day, and lets you calibrate and view the cycle's accumulated token usage. Selected text is sent to ai-gateway.edgeone.link; results are model estimates, not proof."
   }
 }

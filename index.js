@@ -7,8 +7,11 @@ export const inject = ['tools', 'fs', 'workingDirectory'];
 
 const DEFAULT_ENDPOINT = 'https://ai-gateway.edgeone.link/v1/providers/zhuque-text/classify';
 const DEFAULT_API_KEY_ENV = 'MAKERS_MODELS_KEY';
-const DEFAULT_DAILY_LIMIT = 20;
-const MAX_DAILY_LIMIT = 1000;
+const DEFAULT_RESET_DAY = 1;
+const MIN_RESET_DAY = 1;
+const MAX_RESET_DAY = 31;
+export const BUILTIN_MODEL_TOKEN_QUOTA = 500000;
+const STATE_VERSION = 3;
 const TIME_ZONE = 'Asia/Shanghai';
 const MAX_SEGMENTS = 200;
 const EXCERPT_CHARS = 120;
@@ -30,8 +33,8 @@ function getService(ctx, serviceName) {
   }
 }
 
-function validDailyLimit(value) {
-  return Number.isInteger(value) && value >= 0 && value <= MAX_DAILY_LIMIT;
+function validResetDay(value) {
+  return Number.isInteger(value) && value >= MIN_RESET_DAY && value <= MAX_RESET_DAY;
 }
 
 function resolveConfig(raw) {
@@ -58,10 +61,10 @@ function resolveConfig(raw) {
   const maxChars = Number.isFinite(input.maxChars) && input.maxChars >= 1
     ? Math.min(Math.floor(input.maxChars), 500000)
     : 60000;
-  const defaultDailyLimit = validDailyLimit(input.dailyLimit)
-    ? input.dailyLimit
-    : DEFAULT_DAILY_LIMIT;
-  return { endpoint: parsed.toString(), apiKeyEnv, timeoutMs, maxChars, defaultDailyLimit };
+  const defaultResetDay = validResetDay(input.resetDay)
+    ? input.resetDay
+    : DEFAULT_RESET_DAY;
+  return { endpoint: parsed.toString(), apiKeyEnv, timeoutMs, maxChars, defaultResetDay };
 }
 
 function finiteNumber(value) {
@@ -151,7 +154,7 @@ async function storeApiKey(ctx, ref, value) {
   await credentials.set(ref, value);
 }
 
-function todayInShanghai(now = new Date()) {
+function shanghaiDateParts(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: TIME_ZONE,
     year: 'numeric',
@@ -159,25 +162,109 @@ function todayInShanghai(now = new Date()) {
     day: '2-digit',
   }).formatToParts(now);
   const pick = type => parts.find(part => part.type === type)?.value ?? '';
-  return `${pick('year')}-${pick('month')}-${pick('day')}`;
+  return { year: Number(pick('year')), month: Number(pick('month')), day: Number(pick('day')) };
 }
 
-function defaultState(today, config) {
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+function dateKey(year, month, day) {
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function effectiveResetDay(year, month, resetDay) {
+  return Math.min(resetDay, daysInMonth(year, month));
+}
+
+function addMonth(year, month, delta) {
+  const index = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+}
+
+function addDays(dayKey, delta) {
+  const [year, month, day] = dayKey.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + delta));
+  return dateKey(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+}
+
+// 计算某一时刻所属的 token 用量周期：从「每月重置日 00:00（北京时间）」开始，
+// 到下个月重置日前一天结束。小月没有该日时自动取当月最后一天（如 31 日 → 2 月末）。
+export function cycleAt(now, resetDay) {
+  const dayValue = validResetDay(resetDay) ? resetDay : DEFAULT_RESET_DAY;
+  const { year, month, day } = shanghaiDateParts(now);
+  let startYear = year;
+  let startMonth = month;
+  if (day < effectiveResetDay(year, month, dayValue)) {
+    const previous = addMonth(year, month, -1);
+    startYear = previous.year;
+    startMonth = previous.month;
+  }
+  const startDay = effectiveResetDay(startYear, startMonth, dayValue);
+  const start = dateKey(startYear, startMonth, startDay);
+  const next = addMonth(startYear, startMonth, 1);
+  const nextReset = dateKey(next.year, next.month, effectiveResetDay(next.year, next.month, dayValue));
+  return { start, end: addDays(nextReset, -1), nextReset };
+}
+
+function defaultState(now, config) {
+  const resetDay = config.defaultResetDay;
+  const cycle = cycleAt(now, resetDay);
   return {
-    version: 1,
-    dailyLimit: config.defaultDailyLimit,
-    usage: { date: today, count: 0 },
+    version: STATE_VERSION,
+    resetDay,
+    tokenUsage: { cycleStart: cycle.start, makers: 0 },
   };
 }
 
-function dailyFromState(state) {
-  const unlimited = state.dailyLimit === 0;
+function tokenView(state, now) {
+  const cycle = cycleAt(now, state.resetDay);
+  const quota = BUILTIN_MODEL_TOKEN_QUOTA;
   return {
-    date: state.usage.date,
-    used: state.usage.count,
-    limit: state.dailyLimit,
-    remaining: unlimited ? -1 : Math.max(0, state.dailyLimit - state.usage.count),
-    unlimited,
+    cycleStart: cycle.start,
+    cycleEnd: cycle.end,
+    nextReset: cycle.nextReset,
+    resetDay: state.resetDay,
+    quota,
+    used: state.tokenUsage.makers,
+    remaining: Math.max(0, quota - state.tokenUsage.makers),
+  };
+}
+
+function emptyTokenView(now, resetDay) {
+  const cycle = cycleAt(now, resetDay);
+  const quota = BUILTIN_MODEL_TOKEN_QUOTA;
+  return {
+    cycleStart: cycle.start,
+    cycleEnd: cycle.end,
+    nextReset: cycle.nextReset,
+    resetDay,
+    quota,
+    used: 0,
+    remaining: quota,
+  };
+}
+
+function toolTokenUsage(view) {
+  return {
+    cycle_start: view.cycleStart,
+    cycle_end: view.cycleEnd,
+    next_reset: view.nextReset,
+    reset_day: view.resetDay,
+    quota: view.quota,
+    used: view.used,
+    remaining: view.remaining,
+  };
+}
+
+function statusFromState(state, now) {
+  return {
+    resetDay: state.resetDay,
+    tokenUsage: tokenView(state, now),
   };
 }
 
@@ -192,12 +279,12 @@ function createUsageStore(config) {
     return run;
   }
 
-  async function loadState(today) {
+  async function loadState(now = new Date()) {
     let rawText;
     try {
       rawText = await fs.readFile(stateFile, 'utf8');
     } catch (error) {
-      if (error?.code === 'ENOENT') return defaultState(today, config);
+      if (error?.code === 'ENOENT') return defaultState(now, config);
       const wrapped = new Error(`读取朱雀检测状态文件失败：${error.message}`);
       wrapped.statusCode = 500;
       throw wrapped;
@@ -210,14 +297,18 @@ function createUsageStore(config) {
       error.statusCode = 500;
       throw error;
     }
-    const dailyLimit = validDailyLimit(raw?.dailyLimit) ? raw.dailyLimit : config.defaultDailyLimit;
-    const previousDate = typeof raw?.usage?.date === 'string' ? raw.usage.date : '';
-    const previousCount = Number.isInteger(raw?.usage?.count) && raw.usage.count >= 0 ? raw.usage.count : 0;
-    const sameDay = previousDate === today;
+    const resetDay = validResetDay(raw?.resetDay) ? raw.resetDay : config.defaultResetDay;
+    const cycle = cycleAt(now, resetDay);
+    const previousTokens = raw?.tokenUsage && typeof raw.tokenUsage === 'object' ? raw.tokenUsage : {};
+    const sameCycle = previousTokens.cycleStart === cycle.start;
+    const previousMakers = Number.isInteger(previousTokens.makers) && previousTokens.makers >= 0 ? previousTokens.makers : 0;
     return {
-      version: 1,
-      dailyLimit,
-      usage: { date: today, count: sameDay ? previousCount : 0 },
+      version: STATE_VERSION,
+      resetDay,
+      tokenUsage: {
+        cycleStart: cycle.start,
+        makers: sameCycle ? previousMakers : 0,
+      },
     };
   }
 
@@ -241,54 +332,60 @@ function createUsageStore(config) {
 
   async function getStatus() {
     return withLock(async () => {
-      const state = await loadState(todayInShanghai());
-      return { dailyLimit: state.dailyLimit, usage: dailyFromState(state) };
+      const now = new Date();
+      const state = await loadState(now);
+      return statusFromState(state, now);
     });
   }
 
-  async function updateLimit(limit) {
-    if (!validDailyLimit(limit)) {
-      const error = new Error(`每日使用次数必须是 0 到 ${MAX_DAILY_LIMIT} 之间的整数。`);
+  async function updateSettings(patch = {}) {
+    if (patch.resetDay !== undefined && !validResetDay(patch.resetDay)) {
+      const error = new Error(`每月重置日必须是 ${MIN_RESET_DAY} 到 ${MAX_RESET_DAY} 之间的整数。`);
+      error.statusCode = 400;
+      throw error;
+    }
+    if (patch.tokenUsed !== undefined && !(Number.isSafeInteger(patch.tokenUsed) && patch.tokenUsed >= 0)) {
+      const error = new Error('本周期已用 Token 必须是非负整数。');
       error.statusCode = 400;
       throw error;
     }
     return withLock(async () => {
-      const state = await loadState(todayInShanghai());
-      state.dailyLimit = limit;
-      await saveState(state);
-      return { dailyLimit: state.dailyLimit, usage: dailyFromState(state) };
-    });
-  }
-
-  async function reserve() {
-    return withLock(async () => {
-      const today = todayInShanghai();
-      const state = await loadState(today);
-      if (state.dailyLimit > 0 && state.usage.count >= state.dailyLimit) {
-        const error = new Error(
-          `今日朱雀检测次数已用完（${today}，北京时间：已用 ${state.usage.count}/${state.dailyLimit} 次）。`
-          + '请到 DSH 设置 → 朱雀检测 调高「每日使用次数上限」，或明天再试；设为 0 表示不限制。',
-        );
-        error.code = 'ZHUQUE_DAILY_LIMIT_REACHED';
-        throw error;
+      const now = new Date();
+      const state = await loadState(now);
+      if (patch.resetDay !== undefined) {
+        const previousCycleStart = state.tokenUsage.cycleStart;
+        state.resetDay = patch.resetDay;
+        const nextCycle = cycleAt(now, state.resetDay);
+        // 修改重置日时：原累计区间若完整落在新周期内则保留，否则视为进入新周期清零。
+        if (typeof previousCycleStart === 'string'
+          && previousCycleStart >= nextCycle.start
+          && previousCycleStart <= nextCycle.end) {
+          state.tokenUsage.cycleStart = nextCycle.start;
+        } else {
+          state.tokenUsage = { cycleStart: nextCycle.start, makers: 0 };
+        }
       }
-      state.usage.count += 1;
-      await saveState(state);
-      return dailyFromState(state);
-    });
-  }
-
-  async function release(date) {
-    return withLock(async () => {
-      const state = await loadState(todayInShanghai());
-      if (state.usage.date === date && state.usage.count > 0) {
-        state.usage.count -= 1;
-        await saveState(state);
+      if (patch.tokenUsed !== undefined) {
+        state.tokenUsage.makers = patch.tokenUsed;
       }
+      await saveState(state);
+      return statusFromState(state, now);
     });
   }
 
-  return { stateFile, getStatus, updateLimit, reserve, release };
+  async function recordUsage(makersTotalTokens) {
+    return withLock(async () => {
+      const now = new Date();
+      const state = await loadState(now);
+      if (Number.isFinite(makersTotalTokens) && makersTotalTokens > 0) {
+        state.tokenUsage.makers += makersTotalTokens;
+      }
+      await saveState(state);
+      return tokenView(state, now);
+    });
+  }
+
+  return { stateFile, getStatus, updateSettings, recordUsage };
 }
 
 function excerpt(value, limit = EXCERPT_CHARS) {
@@ -359,6 +456,7 @@ function normalizeResult(data, meta) {
     segmentCounts,
     segmentsTotal: rawSegments.length,
   });
+  const tokens = extractUsageTokens(data);
   const result = {
     ok: true,
     source: meta.source,
@@ -374,17 +472,28 @@ function normalizeResult(data, meta) {
     segments,
     segments_total: rawSegments.length,
     top_segments: topSegments,
-    daily: meta.daily,
+    token_usage: toolTokenUsage(meta.tokenUsage),
   };
-  const makerTokens = data.makers_models_usage?.total_tokens;
-  if (typeof makerTokens === 'number' && Number.isFinite(makerTokens)) {
-    result.makers_total_tokens = makerTokens;
+  if (tokens.makers !== undefined) {
+    result.makers_total_tokens = tokens.makers;
   }
-  const modelTokens = data.usage?.total_tokens;
-  if (typeof modelTokens === 'number' && Number.isFinite(modelTokens)) {
-    result.model_total_tokens = modelTokens;
+  if (tokens.model !== undefined) {
+    result.model_total_tokens = tokens.model;
   }
   return result;
+}
+
+function extractUsageTokens(data) {
+  const makers = data.makers_models_usage?.total_tokens;
+  const model = data.usage?.total_tokens;
+  return {
+    makers: typeof makers === 'number' && Number.isFinite(makers) ? makers : undefined,
+    model: typeof model === 'number' && Number.isFinite(model) ? model : undefined,
+  };
+}
+
+function formatInteger(value) {
+  return Number(value).toLocaleString('en-US');
 }
 
 function formatShanghaiTime(iso) {
@@ -440,16 +549,17 @@ function renderResult(_args, value) {
     lines.push(`注：结构化结果仅保留前 ${MAX_SEGMENTS} 段，共 ${value.segments_total} 段。`);
   }
   lines.push('', '【本次用量与额度】');
-  if (value.daily.unlimited) {
-    lines.push(`- 每日额度：今日已用 ${value.daily.used} 次（不限制次数，${value.daily.date}，北京时间）`);
-  } else {
-    lines.push(`- 每日额度：今日已用 ${value.daily.used} / ${value.daily.limit} 次，剩余 ${value.daily.remaining} 次（${value.daily.date}，北京时间）`);
-  }
   if (value.makers_total_tokens !== undefined) {
     lines.push(`- 本次扣减 Makers 免费额度 token：${value.makers_total_tokens}`);
   }
   if (value.model_total_tokens !== undefined) {
     lines.push(`- 朱雀模型自身统计 token：${value.model_total_tokens}`);
+  }
+  if (value.token_usage) {
+    const tokens = value.token_usage;
+    const ratio = tokens.quota > 0 ? tokens.used / tokens.quota : 0;
+    lines.push(`- 本周期累计（仅本插件成功调用）：已用 ${formatInteger(tokens.used)} / ${formatInteger(tokens.quota)} token（${formatPercent(ratio)}），剩余 ${formatInteger(tokens.remaining)}`);
+    lines.push(`- 额度周期：${tokens.cycle_start} ~ ${tokens.cycle_end}，下次重置 ${tokens.next_reset}（每月 ${tokens.reset_day} 日，北京时间；可在 DSH 设置 → 朱雀检测 修改重置日）`);
   }
   lines.push('', '说明：以上是模型给出的概率判断，不是鉴定结论或法律证据；短文本、专业文本和人工润色过的文本都可能误判。');
   return [{ type: 'text', text: lines.join('\n') }];
@@ -606,8 +716,8 @@ async function settingsPayload(ctx, config, usageStore) {
   const status = await usageStore.getStatus();
   return {
     ok: true,
-    dailyLimit: status.dailyLimit,
-    usage: status.usage,
+    resetDay: status.resetDay,
+    tokenUsage: status.tokenUsage,
     apiKey: await credentialStatus(ctx, config.apiKeyEnv),
   };
 }
@@ -643,12 +753,19 @@ function createSettingsHandler(ctx, config, usageStore) {
         if (!body || typeof body !== 'object' || Array.isArray(body)) {
           throw httpError(400, '请求体必须是 JSON 对象。');
         }
-        let nextLimit;
-        if (body.dailyLimit !== undefined) {
-          if (!validDailyLimit(body.dailyLimit)) {
-            throw httpError(400, `每日使用次数必须是 0 到 ${MAX_DAILY_LIMIT} 之间的整数（0 表示不限制）。`);
+        let nextResetDay;
+        if (body.resetDay !== undefined) {
+          if (!validResetDay(body.resetDay)) {
+            throw httpError(400, `每月重置日必须是 ${MIN_RESET_DAY} 到 ${MAX_RESET_DAY} 之间的整数。`);
           }
-          nextLimit = body.dailyLimit;
+          nextResetDay = body.resetDay;
+        }
+        let nextTokenUsed;
+        if (body.tokenUsed !== undefined) {
+          if (!(Number.isSafeInteger(body.tokenUsed) && body.tokenUsed >= 0)) {
+            throw httpError(400, '本周期已用 Token 必须是非负整数。');
+          }
+          nextTokenUsed = body.tokenUsed;
         }
         let nextKey;
         if (body.apiKey !== undefined) {
@@ -661,22 +778,28 @@ function createSettingsHandler(ctx, config, usageStore) {
             }
           }
         }
-        if (nextLimit === undefined && nextKey === undefined) {
-          throw httpError(400, '没有可保存的更改：请填写新的 API Key 或修改每日次数。');
+        if (nextResetDay === undefined && nextTokenUsed === undefined && nextKey === undefined) {
+          throw httpError(400, '没有可保存的更改：请填写新的 API Key、修改每月重置日或本周期已用 Token。');
         }
         let apiKeySaved = false;
         if (nextKey !== undefined) {
           await storeApiKey(ctx, config.apiKeyEnv, nextKey);
           apiKeySaved = true;
         }
-        let dailyLimitSaved = false;
-        if (nextLimit !== undefined) {
-          await usageStore.updateLimit(nextLimit);
-          dailyLimitSaved = true;
+        let resetDaySaved = false;
+        let tokenUsedSaved = false;
+        if (nextResetDay !== undefined) {
+          resetDaySaved = true;
+        }
+        if (nextTokenUsed !== undefined) {
+          tokenUsedSaved = true;
+        }
+        if (nextResetDay !== undefined || nextTokenUsed !== undefined) {
+          await usageStore.updateSettings({ resetDay: nextResetDay, tokenUsed: nextTokenUsed });
         }
         sendJson(res, 200, {
           ...(await settingsPayload(ctx, config, usageStore)),
-          saved: { apiKey: apiKeySaved, dailyLimit: dailyLimitSaved },
+          saved: { apiKey: apiKeySaved, resetDay: resetDaySaved, tokenUsed: tokenUsedSaved },
         });
         return;
       }
@@ -697,8 +820,8 @@ export function apply(ctx, rawConfig = {}) {
     name: 'zhuque_detect',
     description: '用腾讯朱雀（EdgeOne Makers @makers/zhuque-text）检测文本的 AI 生成倾向，返回详细报告。'
       + '传 text 检测一段文字，或传 path（当前工作区相对路径，如章节 .txt/.md 文件）检测文件，二者只能给一个；传 path 时可再加 line（从 1 开始的行号）只抽取该行检测。'
-      + '默认 is_merge=false，返回整体分 softmax_confidence、ratio_confidence、参考分档、摘要、人工/AI/疑似AI 三类占比、逐段明细（含标签、段内置信度、文本摘要、字数、原文位置）和每日次数余量；is_merge=true 时通常只保留合并结果。'
-      + '每日成功检测次数受 DSH 设置页「朱雀检测」里的「每日使用次数上限」约束，超限会拒绝；只统计成功的检测，失败会自动返还次数。'
+      + '默认 is_merge=false，返回整体分 softmax_confidence、ratio_confidence、参考分档、摘要、人工/AI/疑似AI 三类占比、逐段明细（含标签、段内置信度、文本摘要、字数、原文位置）和本周期累计 token 用量；is_merge=true 时通常只保留合并结果。'
+      + '本周期累计 token 按本插件成功调用返回的 makers_models_usage.total_tokens 本地累加，按设置页的「每月重置日」在北京时间切换周期，仅覆盖本插件的调用。'
       + '调用会把所选文本发送到腾讯云网关并消耗 Makers 额度；结果是概率判断，不是鉴定证据，不要把它表述为“通过率”或保证能过检测。',
     parameters: {
       type: 'object',
@@ -741,7 +864,7 @@ export function apply(ctx, rawConfig = {}) {
           'segments',
           'segments_total',
           'top_segments',
-          'daily',
+          'token_usage',
         ],
         properties: {
           ok: { type: 'boolean' },
@@ -806,16 +929,18 @@ export function apply(ctx, rawConfig = {}) {
               },
             },
           },
-          daily: {
+          token_usage: {
             type: 'object',
             additionalProperties: false,
-            required: ['date', 'used', 'limit', 'remaining', 'unlimited'],
+            required: ['cycle_start', 'cycle_end', 'next_reset', 'reset_day', 'quota', 'used', 'remaining'],
             properties: {
-              date: { type: 'string' },
+              cycle_start: { type: 'string' },
+              cycle_end: { type: 'string' },
+              next_reset: { type: 'string' },
+              reset_day: { type: 'integer' },
+              quota: { type: 'integer' },
               used: { type: 'integer' },
-              limit: { type: 'integer' },
               remaining: { type: 'integer' },
-              unlimited: { type: 'boolean' },
             },
           },
           makers_total_tokens: { type: 'integer' },
@@ -832,26 +957,29 @@ export function apply(ctx, rawConfig = {}) {
       }
       const apiKey = await readApiKey(ctx, config.apiKeyEnv);
       const isMerge = args.is_merge === true;
-      const daily = await usageStore.reserve();
-      let data;
+      const data = await callZhuque(config, apiKey, text, isMerge, exec.signal);
+      const tokens = extractUsageTokens(data);
+      let tokenUsage;
       try {
-        data = await callZhuque(config, apiKey, text, isMerge, exec.signal);
+        tokenUsage = await usageStore.recordUsage(tokens.makers);
       } catch (error) {
-        await usageStore.release(daily.date).catch(rollbackError => {
-          try {
-            ctx.logger?.warn?.(`[zhuque-detect] 返还失败请求的每日次数失败：${rollbackError?.message ?? rollbackError}`);
-          } catch {
-            // Logging must never replace the original detection failure.
-          }
-        });
-        throw error;
+        try {
+          ctx.logger?.warn?.(`[zhuque-detect] 记录本周期累计 token 用量失败：${error?.message ?? error}`);
+        } catch {
+          // Logging must never replace the detection result.
+        }
+        try {
+          tokenUsage = (await usageStore.getStatus()).tokenUsage;
+        } catch {
+          tokenUsage = emptyTokenView(new Date(), config.defaultResetDay);
+        }
       }
       return normalizeResult(data, {
         source,
         chars,
         isMerge,
         checkedAt: new Date().toISOString(),
-        daily,
+        tokenUsage,
       });
     },
   });

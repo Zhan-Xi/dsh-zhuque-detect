@@ -7,19 +7,23 @@ window.__ModuleLoader__.load({
 
     const NS = 'zhuque.detect';
     const API_URL = '/api/zhuque-detect/settings';
-    const MAX_DAILY_LIMIT = 1000;
+    const MIN_RESET_DAY = 1;
+    const MAX_RESET_DAY = 31;
 
     const zh = {
       title: '朱雀检测',
-      intro: '用腾讯云 EdgeOne Makers 的朱雀文本模型检测 AI 生成倾向。API Key 只写入 DSH 凭据，不会写进配置文件，也不会在设置页回显完整值。',
+      intro: '用腾讯云 EdgeOne Makers 的朱雀文本模型检测 AI 生成倾向，并累计本周期 token 用量。API Key 只写入 DSH 凭据，不会写进配置文件，也不会在设置页回显完整值。',
       loading: '正在读取设置…',
       loadError: '读取设置失败：{message}',
       retry: '重试',
-      usageHeading: '今日使用情况',
-      dateNote: '{date} · 北京时间自然日',
-      usageUnlimited: '今日已用 {used} 次（不限制次数）',
-      usageLimited: '今日已用 {used} / {limit} 次，剩余 {remaining} 次',
-      usageHint: '只统计成功完成的检测；输入错误、Key 无效或接口失败时自动返还次数。',
+      tokenHeading: '本周期累计用量',
+      tokenUsageLine: '已用 {used} / {quota} Token（{percent}%）',
+      tokenCycleNote: '周期 {start} ~ {end}，下次重置 {next} · 每月 {day} 日（北京时间）',
+      tokenUsageHint: '只累计通过本插件成功完成的检测所消耗的 Makers Token（以响应 makers_models_usage.total_tokens 为准）；其他设备或客户端的调用不会计入，实际额度以 Makers 控制台为准。',
+      tokenUnavailable: '当前 DSH 进程尚未提供本周期累计用量数据，请重启 DSH 以加载新版插件。',
+      tokenCalibrateLabel: '手动校准本周期已用 Token',
+      tokenCalibrateUnit: 'Token',
+      tokenCalibrateHint: '把 Makers 控制台「模型用量数据总览」里显示的已用 Token（如 345,208）填入并保存，本周期累计会直接改为该值；之后通过本插件成功完成的检测会继续累加，进入下一周期自动清零。',
       keyHeading: 'API Key',
       keyConfigured: '已配置 Key',
       keyMissing: '尚未配置 Key',
@@ -34,16 +38,19 @@ window.__ModuleLoader__.load({
       hideKey: '隐藏',
       keyHint: '这里用的是 Makers API Key，不是腾讯云 SecretId / SecretKey。',
       keyLink: '到 EdgeOne 控制台创建 API Key',
-      limitHeading: '使用额度',
-      limitLabel: '每日使用次数上限',
-      limitUnit: '次 / 天',
-      limitHint: '0 表示不限制，最多 1000。按北京时间自然日重置；保存后立即生效。',
+      resetDayLabel: '每月重置日',
+      resetDayUnit: '日 / 月',
+      resetDayHint: '按 Makers 控制台「模型用量数据总览」里的当前套餐周期填写（悬停「累计用量」旁的 ⓘ 可查看）：例如周期 2026/12/27 ~ 2027/01/27，重置日填 27。按北京时间每月该日切换周期；小月没有该日时取当月最后一天。',
       save: '保存设置',
       saving: '保存中…',
-      savedLimit: '设置已保存，每日次数上限已更新。',
-      savedBoth: '设置已保存，API Key 和每日次数上限已更新。',
+      saved: '设置已保存：{parts}',
+      savedKey: 'API Key',
+      savedResetDay: '每月重置日',
+      savedTokenUsed: '本周期已用 Token',
+      listSeparator: '、',
       noChanges: '没有需要保存的更改。',
-      invalidLimit: '每日使用次数必须是 0 到 1000 之间的整数。',
+      invalidResetDay: '每月重置日必须是 1 到 31 之间的整数。',
+      invalidTokenUsed: '本周期已用 Token 必须是非负整数。',
       invalidKey: 'API Key 只能包含可见 ASCII 字符，不能有空格或换行，也不要带引号或变量名。',
       saveFailed: '保存失败：{message}',
       privacyNote: '每次检测会把所选文本发送到腾讯云网关并消耗 Makers 额度；结果为概率判断，不是鉴定结论。',
@@ -51,15 +58,18 @@ window.__ModuleLoader__.load({
 
     const en = {
       title: 'Zhuque detection',
-      intro: 'Checks AI-writing likelihood with Tencent EdgeOne Makers Zhuque text model. The API key is written only to DSH credentials; it never enters plugin config or appears in full on this page.',
+      intro: 'Checks AI-writing likelihood with Tencent EdgeOne Makers Zhuque text model and accumulates token usage for the current cycle. The API key is written only to DSH credentials; it never enters plugin config or appears in full on this page.',
       loading: 'Loading settings…',
       loadError: 'Could not load settings: {message}',
       retry: 'Retry',
-      usageHeading: 'Today’s usage',
-      dateNote: '{date} · Asia/Shanghai calendar day',
-      usageUnlimited: '{used} checks used today (unlimited)',
-      usageLimited: '{used} / {limit} checks used today, {remaining} remaining',
-      usageHint: 'Only successful checks count. Invalid input, a bad key, or an API failure returns the reserved check automatically.',
+      tokenHeading: 'Token usage this cycle',
+      tokenUsageLine: '{used} / {quota} tokens used ({percent}%)',
+      tokenCycleNote: 'Cycle {start} ~ {end}, next reset {next} · day {day} each month (Asia/Shanghai)',
+      tokenUsageHint: 'Only counts Makers tokens reported by successful checks through this plugin (makers_models_usage.total_tokens in the response). Calls from other devices or clients are not included; the Makers console is the source of truth.',
+      tokenUnavailable: 'This DSH process does not provide cycle token usage yet. Restart DSH to load the updated plugin.',
+      tokenCalibrateLabel: 'Calibrate used tokens this cycle',
+      tokenCalibrateUnit: 'tokens',
+      tokenCalibrateHint: 'Enter the used-token number shown in the Makers console under Models usage (for example 345,208) and save. The cycle total is set to that value; later successful checks through this plugin keep adding to it, and it resets at the next cycle.',
       keyHeading: 'API key',
       keyConfigured: 'Key configured',
       keyMissing: 'Key not configured',
@@ -74,16 +84,19 @@ window.__ModuleLoader__.load({
       hideKey: 'Hide',
       keyHint: 'Use a Makers API key, not a Tencent Cloud SecretId / SecretKey.',
       keyLink: 'Create an API key in the EdgeOne console',
-      limitHeading: 'Usage quota',
-      limitLabel: 'Daily check limit',
-      limitUnit: 'checks / day',
-      limitHint: '0 means unlimited; maximum 1000. Resets each Asia/Shanghai calendar day and applies immediately after saving.',
+      resetDayLabel: 'Monthly reset day',
+      resetDayUnit: 'day of month',
+      resetDayHint: 'Match the current plan cycle shown in the Makers console under Models usage (hover the ⓘ next to cumulative usage): for 2026/12/27 ~ 2027/01/27, enter 27. Cycles switch at 00:00 Asia/Shanghai on that day; months without that day use the last day of the month.',
       save: 'Save settings',
       saving: 'Saving…',
-      savedLimit: 'Saved. The daily limit has been updated.',
-      savedBoth: 'Saved. The API key and daily limit have been updated.',
+      saved: 'Saved: {parts}',
+      savedKey: 'API key',
+      savedResetDay: 'Monthly reset day',
+      savedTokenUsed: 'Cycle tokens used',
+      listSeparator: ', ',
       noChanges: 'There are no changes to save.',
-      invalidLimit: 'The daily limit must be a whole number from 0 to 1000.',
+      invalidResetDay: 'The reset day must be a whole number from 1 to 31.',
+      invalidTokenUsed: 'Used tokens this cycle must be a non-negative whole number.',
       invalidKey: 'The API key must be visible ASCII without spaces, line breaks, quotes, or a variable name.',
       saveFailed: 'Save failed: {message}',
       privacyNote: 'Each check sends the selected text to Tencent Cloud and uses Makers quota. The result is a model estimate, not proof.',
@@ -104,6 +117,16 @@ window.__ModuleLoader__.load({
       if (source === 'env') return t('sourceEnv');
       if (typeof source === 'string' && source.endsWith('-env')) return t('sourceDotEnv');
       return source || 'DSH';
+    }
+
+    function formatNumber(value) {
+      return Number(value).toLocaleString('en-US');
+    }
+
+    function progressColor(percent) {
+      if (percent >= 100) return 'var(--dsw-alias-state-error-primary)';
+      if (percent >= 80) return 'var(--dsw-alias-state-warn-primary)';
+      return 'var(--dsw-alias-brand-primary)';
     }
 
     async function apiJson(method, body) {
@@ -132,9 +155,7 @@ window.__ModuleLoader__.load({
       .zq-title { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 600; }
       .zq-desc { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.6; }
       .zq-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
-      .zq-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .zq-card h3 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
-      .zq-chip { padding: 2px 8px; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: nowrap; }
       .zq-usage-line { font-size: 16px; line-height: 1.45; font-weight: 600; font-variant-numeric: tabular-nums; }
       .zq-bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--dsw-alias-bg-layer-2); }
       .zq-bar-fill { height: 100%; border-radius: inherit; transition: width .2s ease; }
@@ -203,7 +224,8 @@ window.__ModuleLoader__.load({
         const [data, setData] = useState(null);
         const [loading, setLoading] = useState(true);
         const [loadError, setLoadError] = useState('');
-        const [limitInput, setLimitInput] = useState('');
+        const [resetDayInput, setResetDayInput] = useState('');
+        const [tokenInput, setTokenInput] = useState('');
         const [keyInput, setKeyInput] = useState('');
         const [showKey, setShowKey] = useState(false);
         const [saving, setSaving] = useState(false);
@@ -215,7 +237,8 @@ window.__ModuleLoader__.load({
           try {
             const payload = await apiJson('GET');
             setData(payload);
-            setLimitInput(String(payload.dailyLimit));
+            setResetDayInput(String(Number.isInteger(payload.resetDay) ? payload.resetDay : MIN_RESET_DAY));
+            setTokenInput(String(payload.tokenUsage && Number.isInteger(payload.tokenUsage.used) ? payload.tokenUsage.used : 0));
             setNotice(null);
           } catch (error) {
             setLoadError(error?.message || String(error));
@@ -231,32 +254,54 @@ window.__ModuleLoader__.load({
         async function onSubmit(event) {
           event.preventDefault();
           if (saving) return;
-          const trimmedLimit = String(limitInput).trim();
-          const limit = trimmedLimit === '' ? Number.NaN : Number(trimmedLimit);
-          if (!Number.isInteger(limit) || limit < 0 || limit > MAX_DAILY_LIMIT) {
-            setNotice({ kind: 'error', text: t('invalidLimit') });
+          const trimmedResetDay = String(resetDayInput).trim();
+          const resetDay = trimmedResetDay === '' ? Number.NaN : Number(trimmedResetDay);
+          if (!Number.isInteger(resetDay) || resetDay < MIN_RESET_DAY || resetDay > MAX_RESET_DAY) {
+            setNotice({ kind: 'error', text: t('invalidResetDay') });
             return;
+          }
+          const currentResetDay = Number.isInteger(data.resetDay) ? data.resetDay : MIN_RESET_DAY;
+          const hasTokenUsage = Boolean(data.tokenUsage);
+          let tokenUsed;
+          if (hasTokenUsage) {
+            const trimmedTokenUsed = String(tokenInput).trim();
+            tokenUsed = trimmedTokenUsed === '' ? Number.NaN : Number(trimmedTokenUsed);
+            if (!Number.isSafeInteger(tokenUsed) || tokenUsed < 0) {
+              setNotice({ kind: 'error', text: t('invalidTokenUsed') });
+              return;
+            }
           }
           const key = keyInput.trim();
           if (key !== '' && (!/^[\x21-\x7E]+$/.test(key) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(key) || /^(['"]).*\1$/.test(key))) {
             setNotice({ kind: 'error', text: t('invalidKey') });
             return;
           }
-          if (key === '' && limit === data.dailyLimit) {
+          if (key === '' && resetDay === currentResetDay
+            && (!hasTokenUsage || tokenUsed === data.tokenUsage.used)) {
             setNotice({ kind: 'info', text: t('noChanges') });
             return;
           }
           setSaving(true);
           setNotice(null);
           try {
-            const body = { dailyLimit: limit };
+            const body = {};
+            if (resetDay !== currentResetDay) body.resetDay = resetDay;
+            if (hasTokenUsage && tokenUsed !== data.tokenUsage.used) body.tokenUsed = tokenUsed;
             if (key !== '') body.apiKey = key;
             const payload = await apiJson('POST', body);
             setData(payload);
-            setLimitInput(String(payload.dailyLimit));
+            setResetDayInput(String(Number.isInteger(payload.resetDay) ? payload.resetDay : MIN_RESET_DAY));
+            setTokenInput(String(payload.tokenUsage && Number.isInteger(payload.tokenUsage.used) ? payload.tokenUsage.used : 0));
             setKeyInput('');
             setShowKey(false);
-            setNotice({ kind: 'success', text: t(key !== '' ? 'savedBoth' : 'savedLimit') });
+            const savedParts = [];
+            if (payload.saved?.apiKey) savedParts.push(t('savedKey'));
+            if (payload.saved?.resetDay) savedParts.push(t('savedResetDay'));
+            if (payload.saved?.tokenUsed) savedParts.push(t('savedTokenUsed'));
+            setNotice({
+              kind: 'success',
+              text: format(t, 'saved', { parts: savedParts.join(t('listSeparator')) }),
+            });
           } catch (error) {
             setNotice({ kind: 'error', text: format(t, 'saveFailed', { message: error?.message || String(error) }) });
           } finally {
@@ -277,16 +322,17 @@ window.__ModuleLoader__.load({
           );
         }
 
-        const usage = data.usage;
-        const usagePercent = usage.unlimited ? 0 : Math.min(100, usage.limit > 0 ? (usage.used / usage.limit) * 100 : 0);
-        const barColor = usagePercent >= 100
-          ? 'var(--dsw-alias-state-error-primary)'
-          : usagePercent >= 80
-            ? 'var(--dsw-alias-state-warn-primary)'
-            : 'var(--dsw-alias-brand-primary)';
-        const usageLine = usage.unlimited
-          ? format(t, 'usageUnlimited', { used: usage.used })
-          : format(t, 'usageLimited', { used: usage.used, limit: usage.limit, remaining: usage.remaining });
+        const tokenUsage = data.tokenUsage ?? null;
+        const tokenPercent = tokenUsage && tokenUsage.quota > 0 ? (tokenUsage.used / tokenUsage.quota) * 100 : 0;
+        const tokenBarWidth = Math.min(100, Math.max(0, tokenPercent));
+        const tokenBarColor = progressColor(tokenPercent);
+        const tokenLine = tokenUsage
+          ? format(t, 'tokenUsageLine', {
+            used: formatNumber(tokenUsage.used),
+            quota: formatNumber(tokenUsage.quota),
+            percent: tokenPercent.toFixed(2),
+          })
+          : '';
         const apiKey = data.apiKey;
         const keyDetail = apiKey.configured
           ? (apiKey.masked
@@ -300,25 +346,71 @@ window.__ModuleLoader__.load({
             h('h2', { className: 'zq-title' }, t('title')),
             h('p', { className: 'zq-desc' }, t('intro')),
           ),
-          h('section', { className: 'zq-card' },
-            h('div', { className: 'zq-card-head' },
-              h('h3', null, t('usageHeading')),
-              h('span', { className: 'zq-chip' }, format(t, 'dateNote', { date: usage.date })),
-            ),
-            h('div', { className: 'zq-usage-line' }, usageLine),
-            !usage.unlimited && h('div', {
-              className: 'zq-bar',
-              role: 'progressbar',
-              'aria-label': t('usageHeading'),
-              'aria-valuemin': 0,
-              'aria-valuemax': Math.max(usage.limit, usage.used),
-              'aria-valuenow': usage.used,
-              'aria-valuetext': usageLine,
-            }, h('div', { className: 'zq-bar-fill', style: { width: `${usagePercent}%`, backgroundColor: barColor } })),
-            h('p', { className: 'zq-hint' }, t('usageHint')),
-          ),
           h('form', { className: 'zq-form', onSubmit, noValidate: true },
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: '16px' } },
+              (tokenUsage
+                ? h('section', { className: 'zq-card' },
+                  h('h3', null, t('tokenHeading')),
+                  h('div', { className: 'zq-usage-line' }, tokenLine),
+                  h('div', {
+                    className: 'zq-bar',
+                    role: 'progressbar',
+                    'aria-label': t('tokenHeading'),
+                    'aria-valuemin': 0,
+                    'aria-valuemax': Math.max(tokenUsage.quota, tokenUsage.used),
+                    'aria-valuenow': tokenUsage.used,
+                    'aria-valuetext': tokenLine,
+                  }, h('div', { className: 'zq-bar-fill', style: { width: `${tokenBarWidth}%`, backgroundColor: tokenBarColor } })),
+                  h('p', { className: 'zq-hint' }, format(t, 'tokenCycleNote', {
+                    start: tokenUsage.cycleStart,
+                    end: tokenUsage.cycleEnd,
+                    next: tokenUsage.nextReset,
+                    day: tokenUsage.resetDay,
+                  })),
+                  h('p', { className: 'zq-hint' }, t('tokenUsageHint')),
+                  h('label', { className: 'zq-label', htmlFor: 'zq-reset-day' }, t('resetDayLabel')),
+                  h('div', { className: 'zq-limit-row' },
+                    h('input', {
+                      id: 'zq-reset-day',
+                      className: 'zq-input zq-limit-input',
+                      type: 'number',
+                      min: MIN_RESET_DAY,
+                      max: MAX_RESET_DAY,
+                      step: 1,
+                      inputMode: 'numeric',
+                      value: resetDayInput,
+                      disabled: saving,
+                      onChange: event => {
+                        setResetDayInput(event.target.value);
+                        setNotice(null);
+                      },
+                    }),
+                    h('span', { className: 'zq-unit' }, t('resetDayUnit')),
+                  ),
+                  h('p', { className: 'zq-hint' }, t('resetDayHint')),
+                  h('label', { className: 'zq-label', htmlFor: 'zq-token-used' }, t('tokenCalibrateLabel')),
+                  h('div', { className: 'zq-limit-row' },
+                    h('input', {
+                      id: 'zq-token-used',
+                      className: 'zq-input zq-limit-input',
+                      type: 'number',
+                      min: 0,
+                      step: 1,
+                      inputMode: 'numeric',
+                      value: tokenInput,
+                      disabled: saving,
+                      onChange: event => {
+                        setTokenInput(event.target.value);
+                        setNotice(null);
+                      },
+                    }),
+                    h('span', { className: 'zq-unit' }, t('tokenCalibrateUnit')),
+                  ),
+                  h('p', { className: 'zq-hint' }, t('tokenCalibrateHint')),
+                )
+                : h('section', { className: 'zq-card' },
+                  h('p', { className: 'zq-hint' }, t('tokenUnavailable')),
+                )),
               h('section', { className: 'zq-card' },
                 h('h3', null, t('keyHeading')),
                 h('div', { className: 'zq-status-row' },
@@ -361,29 +453,6 @@ window.__ModuleLoader__.load({
                     rel: 'noopener noreferrer',
                   }, t('keyLink')),
                 ),
-              ),
-              h('section', { className: 'zq-card' },
-                h('h3', null, t('limitHeading')),
-                h('label', { className: 'zq-label', htmlFor: 'zq-daily-limit' }, t('limitLabel')),
-                h('div', { className: 'zq-limit-row' },
-                  h('input', {
-                    id: 'zq-daily-limit',
-                    className: 'zq-input zq-limit-input',
-                    type: 'number',
-                    min: 0,
-                    max: MAX_DAILY_LIMIT,
-                    step: 1,
-                    inputMode: 'numeric',
-                    value: limitInput,
-                    disabled: saving,
-                    onChange: event => {
-                      setLimitInput(event.target.value);
-                      setNotice(null);
-                    },
-                  }),
-                  h('span', { className: 'zq-unit' }, t('limitUnit')),
-                ),
-                h('p', { className: 'zq-hint' }, t('limitHint')),
               ),
             ),
             h('div', { className: 'zq-actions', style: { marginTop: '14px' } },

@@ -3,4 +3,4 @@
       name: dsh-zhuque-detect
       config:
         apiKeyEnv: MAKERS_MODELS_KEY
-        dailyLimit: 20
+        resetDay: 1
